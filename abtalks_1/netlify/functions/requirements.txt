@@ -1,0 +1,8 @@
+# Netlify Functions dependencies (installed by Netlify from this file).
+# uvicorn is intentionally omitted - Mangum serves the ASGI app serverless.
+fastapi==0.115.6
+pydantic==2.10.4
+openai==1.59.7
+python-dotenv==1.0.1
+httpx==0.28.1
+mangum==0.21.0

@@ -1,0 +1,33 @@
+[build]
+  command = "python3 scripts/prepare_netlify.py && echo 'Build complete'"
+  publish = "static"
+
+[build.environment]
+  PYTHON_VERSION = "3.13"
+
+[functions]
+  directory = "netlify/functions"
+
+# included_files paths are relative to the repo root.
+# This tells zip-it-and-ship-it to bundle app/ and data/ into the function.
+[functions.api]
+  included_files = ["netlify/functions/app/**", "netlify/functions/data/**"]
+
+# /api/* -> function, preserving the full path via :splat
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/health"
+  to = "/.netlify/functions/api/health"
+  status = 200
+  force = true
+
+# SPA fallback — last rule
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

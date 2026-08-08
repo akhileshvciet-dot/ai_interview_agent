@@ -1,0 +1,15 @@
+# Render Blueprint - one-click deploy from GitHub/GitLab.
+# The app runs as a long-lived container, so in-memory interview sessions
+# survive between requests (the interview engine is fully deterministic
+# with LLM_PROVIDER=off; the question bank + heuristics do the work).
+services:
+  - type: web
+    name: abtalks
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: LLM_PROVIDER
+        value: off

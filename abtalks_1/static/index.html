@@ -1,0 +1,1488 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ABTalks AI Interview Agent</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg-soft: #f7f7f9;
+    --surface: #ffffff;
+    --surface-2: #f4f4f6;
+    --surface-3: #ececef;
+    --border: #e6e6ea;
+    --border-soft: rgba(17, 17, 17, 0.09);
+    --text: #0a0a0a;
+    --text-soft: #3d3d44;
+    --muted: #71717a;
+    --accent: #111111;
+    --accent-2: #3a3a42;
+    --accent-soft: rgba(17, 17, 17, 0.06);
+    --green: #137a3f;
+    --green-soft: rgba(19, 122, 63, 0.10);
+    --amber: #a16207;
+    --amber-soft: rgba(161, 98, 7, 0.12);
+    --red: #b91c1c;
+    --red-soft: rgba(185, 28, 28, 0.08);
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.07);
+    --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.05);
+    --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: "SFMono-Regular", ui-monospace, "Cascadia Code", Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--font);
+    background:
+      radial-gradient(1200px 500px at 80% -10%, rgba(17, 17, 17, 0.025), transparent 60%),
+      radial-gradient(900px 420px at 0% 0%, rgba(17, 17, 17, 0.02), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: rgba(17, 17, 17, 0.12); }
+  button { font-family: var(--font); }
+  #app { min-height: 100vh; display: flex; flex-direction: column; }
+
+  /* ---------- top bar ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    padding: 12px 28px;
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .brand .logo {
+    width: 32px; height: 32px; border-radius: 9px; flex: none;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 4px 14px rgba(17, 17, 17, 0.20);
+  }
+  .brand .logo svg { width: 17px; height: 17px; }
+  .brand h1 { font-size: 14.5px; font-weight: 700; margin: 0; letter-spacing: 0.2px; }
+  .brand .sub { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+  .topbar-right { display: flex; align-items: center; gap: 16px; }
+  .llm-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 11.5px; color: var(--muted);
+    padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--surface); white-space: nowrap;
+  }
+  .llm-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .llm-pill.on .dot { background: var(--green); }
+  .llm-pill.off .dot { background: var(--amber); }
+  .llm-pill.err .dot { background: var(--red); }
+
+  /* ---------- stepper + quiet nav ---------- */
+  .stepper { display: flex; align-items: center; gap: 6px; }
+  .step { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+  .step .idx {
+    width: 20px; height: 20px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 10.5px;
+    border: 1px solid var(--border); background: var(--surface);
+  }
+  .step.active { color: var(--text); }
+  .step.active .idx { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .step.done { color: var(--text-soft); }
+  .step.done .idx { background: var(--green-soft); border-color: rgba(19, 122, 63, 0.35); color: var(--green); }
+  .step-sep { width: 18px; height: 1px; background: var(--border); }
+  .nav-arrows { display: flex; align-items: center; gap: 2px; margin-right: 2px; opacity: 0.75; }
+  .nav-arrows:hover { opacity: 1; }
+  .nav-btn {
+    width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center;
+    border: 1px solid transparent; background: transparent; color: var(--muted); cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .nav-btn:hover:not(:disabled) { color: var(--text); background: var(--surface-2); border-color: var(--border-soft); }
+  .nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .nav-btn svg { width: 14px; height: 14px; }
+
+  /* ---------- views ---------- */
+  .view { display: none; flex: 1; padding: 30px 28px 56px; max-width: 1200px; margin: 0 auto; width: 100%; }
+  .view.active { display: block; animation: fade 0.22s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  .page-head { margin-bottom: 24px; }
+  .page-head h2 { font-size: 21px; font-weight: 700; margin: 0 0 4px; letter-spacing: -0.2px; }
+  .page-head p { margin: 0; color: var(--muted); }
+
+  .toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 22px; flex-wrap: wrap; }
+  .search { position: relative; flex: 1; min-width: 240px; }
+  .search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; stroke: var(--muted); }
+  .search input {
+    width: 100%; padding: 10px 14px 10px 36px;
+    border-radius: var(--radius-sm); border: 1px solid var(--border);
+    background: var(--surface); color: var(--text); font-size: 13px; outline: none;
+    transition: border-color 0.15s ease;
+  }
+  .search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .search input::placeholder { color: var(--muted); }
+  .filter {
+    padding: 10px 12px; border-radius: var(--radius-sm);
+    border: 1px solid var(--border); background: var(--surface); color: var(--text-soft); font-size: 13px; outline: none;
+  }
+  .count { font-size: 12px; color: var(--muted); white-space: nowrap; margin-left: auto; }
+  .count b { color: var(--text-soft); font-weight: 600; }
+
+  /* ---------- candidate grid ---------- */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 18px; display: flex; flex-direction: column; gap: 12px;
+    transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .card:hover { border-color: rgba(17, 17, 17, 0.35); transform: translateY(-2px); box-shadow: var(--shadow); }
+  .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .card-id { display: flex; gap: 12px; align-items: center; min-width: 0; }
+  .avatar {
+    width: 40px; height: 40px; border-radius: 10px; flex: none;
+    display: grid; place-items: center; font-weight: 700; font-size: 15px; color: #fff;
+    background: linear-gradient(135deg, #1f1f1f, #4a4a4f);
+    border: 1px solid var(--border-soft);
+  }
+  .card h3 { margin: 0; font-size: 15px; font-weight: 650; }
+  .card .role { color: var(--text-soft); font-size: 12.5px; margin: 2px 0 0; }
+  .tier-chip {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.6px;
+    padding: 3px 9px; border-radius: 999px; white-space: nowrap; flex: none;
+  }
+  .tier-STRONG { color: var(--green); background: var(--green-soft); }
+  .tier-MID { color: var(--accent); background: var(--accent-soft); }
+  .tier-FOUNDATIONS { color: var(--amber); background: var(--amber-soft); }
+  .focus {
+    display: flex; flex-direction: column; gap: 4px;
+    padding: 10px 12px; border-radius: var(--radius-sm);
+    background: var(--surface-2); border: 1px solid var(--border-soft);
+  }
+  .focus-label { font-size: 9.5px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
+  .focus-item { font-size: 12.5px; color: var(--text-soft); line-height: 1.45; }
+  .focus-item::before { content: "→ "; color: var(--accent); font-weight: 600; }
+  .focus-more { font-size: 11px; color: var(--muted); }
+  .card .meta { display: flex; flex-wrap: wrap; gap: 6px; }
+  .mini-tag {
+    font-size: 11px; color: var(--text-soft); padding: 3px 8px;
+    border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border-soft);
+  }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 10px 16px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: all 0.15s ease; text-decoration: none;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border: none; color: #fff; box-shadow: 0 4px 16px rgba(17, 17, 17, 0.14); }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .btn-block { width: 100%; }
+  .btn-ghost { background: transparent; }
+  .btn-danger { color: var(--red); }
+  .card-actions { margin-top: auto; }
+
+  /* ---------- prep view ---------- */
+  .prep-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 24px; }
+  @media (max-width: 900px) { .prep-layout { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 22px; box-shadow: var(--shadow-sm);
+  }
+  .panel h3 { margin: 0 0 16px; font-size: 13px; font-weight: 700; letter-spacing: 0.3px; color: var(--text); }
+  .panel h3 .hint { color: var(--muted); font-weight: 500; font-size: 12px; }
+  .prep-candidate { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+  .prep-candidate .avatar { width: 52px; height: 52px; font-size: 20px; border-radius: 13px; }
+  .prep-candidate h2 { margin: 0; font-size: 19px; letter-spacing: -0.2px; }
+  .prep-candidate .role { color: var(--muted); margin: 3px 0 0; }
+  .section-title { font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); margin: 20px 0 10px; }
+  .strategy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+  .strategy-box {
+    background: var(--surface-2); border: 1px solid var(--border-soft); border-radius: var(--radius-sm);
+    padding: 16px;
+  }
+  .strategy-box h4 { margin: 0 0 10px; font-size: 12.5px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+  .strategy-box ul { margin: 0; padding-left: 18px; }
+  .strategy-box li { color: var(--text-soft); font-size: 12.5px; margin-bottom: 6px; }
+  .empty-note { color: var(--muted); font-size: 12.5px; font-style: italic; }
+  .signal-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+  .signal-stat { background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--radius-sm); padding: 10px; text-align: center; }
+  .signal-stat b { display: block; font-size: 16px; color: var(--text); }
+  .signal-stat span { font-size: 10.5px; color: var(--muted); }
+  .length-note {
+    margin-top: 18px; padding: 12px 14px; border-radius: var(--radius-sm);
+    background: var(--surface-2); border: 1px solid var(--border-soft);
+    font-size: 12.5px; color: var(--text-soft); line-height: 1.55;
+  }
+  .length-note b { color: var(--text); }
+  .coverage-preview { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+  .cov-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-soft); padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border-soft); }
+  .cov-row .tick { color: var(--accent); font-weight: 700; width: 14px; }
+  .cov-row .n { color: var(--muted); font-family: var(--mono); font-size: 11px; margin-left: auto; }
+  .prep-cta { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+  .prep-cta .sub-hint { font-size: 12px; color: var(--muted); text-align: center; }
+
+  /* ---------- interview layout ---------- */
+  .interview-head { margin-bottom: 16px; }
+  .interview-head-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .interview-title h2 { margin: 0; font-size: 19px; letter-spacing: -0.2px; }
+  .interview-title .role { color: var(--muted); margin-top: 2px; font-size: 12.5px; }
+  .live-pill {
+    display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 600;
+    color: var(--green); background: var(--green-soft); padding: 5px 12px; border-radius: 999px;
+  }
+  .live-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 1.6s ease infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+  .progress-strip { display: flex; gap: 20px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+  .prog { flex: 1; min-width: 180px; }
+  .prog .lbl { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-bottom: 5px; }
+  .prog .lbl b { color: var(--text-soft); }
+  .bar { height: 6px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border-soft); overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.4s ease; }
+  .min-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--green); white-space: nowrap; }
+  .min-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+
+  .interview-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+  @media (max-width: 1120px) { .interview-layout { grid-template-columns: minmax(0, 1fr) 280px; } }
+  @media (max-width: 900px) { .interview-layout { grid-template-columns: 1fr; } }
+
+  /* transcript */
+  .transcript-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; height: calc(100vh - 300px); min-height: 420px; }
+  @media (max-height: 820px) { .transcript-panel { height: calc(100vh - 320px); min-height: 360px; } }
+  .transcript { flex: 1; overflow-y: auto; padding: 24px 26px; display: flex; flex-direction: column; gap: 26px; }
+  .trow { display: flex; gap: 12px; }
+  .trow .who { width: 32px; height: 32px; border-radius: 9px; flex: none; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; }
+  .trow.assistant .who { background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+  .trow.candidate .who { background: #e8e8ed; color: var(--text-soft); }
+  .trow .body { min-width: 0; max-width: 760px; }
+  .trow .name { font-size: 10.5px; font-weight: 700; color: var(--muted); letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 5px; }
+  .trow.assistant .name { color: var(--accent); }
+  .trow .text { color: var(--text); font-size: 14px; white-space: pre-wrap; }
+  .trow.assistant.latest .text {
+    font-size: 15px; font-weight: 550; line-height: 1.6; color: var(--text);
+    background: var(--surface-2); border: 1px solid var(--border-soft);
+    border-left: 3px solid var(--accent); border-radius: 10px 10px 10px 2px;
+    padding: 14px 16px;
+  }
+  .followup-label { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 600; color: var(--muted); letter-spacing: 0.3px; margin-bottom: 8px; }
+  .trow.candidate .bubble {
+    display: inline-block; background: var(--surface-2); border: 1px solid var(--border-soft);
+    border-radius: 10px 10px 10px 2px; padding: 11px 15px; color: var(--text); font-size: 14px; white-space: pre-wrap;
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* composer */
+  .composer { border-top: 1px solid var(--border); padding: 14px 18px 12px; background: var(--bg-soft); }
+  .composer-inner { display: flex; gap: 10px; align-items: flex-end; }
+  .composer textarea {
+    flex: 1; resize: none; min-height: 46px; max-height: 180px;
+    padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+    background: var(--surface); color: var(--text); font-size: 14px; font-family: var(--font); outline: none; line-height: 1.5;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .composer textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .composer textarea:disabled { opacity: 0.55; }
+  .composer textarea::placeholder { color: var(--muted); }
+  .send-btn {
+    width: 46px; height: 46px; border-radius: var(--radius-sm); border: none; cursor: pointer;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; display: grid; place-items: center;
+    transition: all 0.15s ease; flex: none;
+  }
+  .send-btn:hover { filter: brightness(1.08); }
+  .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .composer-hints { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 11.5px; color: var(--muted); }
+  .loading-note { color: var(--muted); display: inline-flex; align-items: center; gap: 8px; }
+  .spinner { width: 13px; height: 13px; border-radius: 50%; border: 2px solid rgba(17, 17, 17, 0.15); border-top-color: var(--accent); animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* intelligence sidebar */
+  .intel { display: flex; flex-direction: column; gap: 12px; }
+  .intel-title { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); padding: 0 2px; }
+  .intel-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 15px; }
+  .intel-box h3 { margin: 0 0 12px; font-size: 10.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+  .intel-cand { display: flex; align-items: center; gap: 12px; }
+  .intel-cand .avatar { width: 36px; height: 36px; font-size: 14px; border-radius: 9px; }
+  .intel-cand b { display: block; font-size: 13.5px; }
+  .intel-cand span { color: var(--muted); font-size: 11.5px; }
+  .tier-line { margin-top: 12px; display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); }
+  .cov-list { display: flex; flex-direction: column; gap: 7px; }
+  .cov-item { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--text-soft); }
+  .cov-item .mark { width: 15px; height: 15px; border-radius: 5px; display: grid; place-items: center; font-size: 9px; font-weight: 700; flex: none; }
+  .cov-item.covered .mark { background: var(--green-soft); color: var(--green); }
+  .cov-item.covered { color: var(--text); }
+  .cov-item.pending .mark { border: 1px solid var(--border); color: var(--muted); }
+  .cov-numbers { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-soft); display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+  .cov-numbers b { color: var(--text-soft); }
+  .eval-row { display: flex; gap: 14px; align-items: flex-start; }
+  .eval-score { font-size: 26px; font-weight: 750; letter-spacing: -0.5px; line-height: 1; }
+  .eval-score small { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .eval-note { color: var(--text-soft); font-size: 12.5px; margin-top: 4px; }
+  .eval-empty { color: var(--muted); font-size: 12.5px; }
+  .kv { display: flex; flex-direction: column; gap: 8px; }
+  .kv .k { font-size: 10px; font-weight: 650; letter-spacing: 0.5px; text-transform: uppercase; color: var(--muted); }
+  .kv .v { font-size: 12.5px; color: var(--text); line-height: 1.5; }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .switch-row .lbl { font-size: 12.5px; font-weight: 600; color: var(--text-soft); }
+  .switch { position: relative; width: 36px; height: 21px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch .slider { position: absolute; inset: 0; border-radius: 999px; background: var(--surface-3); border: 1px solid var(--border); cursor: pointer; transition: 0.18s; }
+  .switch .slider::before { content: ""; position: absolute; width: 15px; height: 15px; border-radius: 50%; left: 2px; top: 2px; background: var(--muted); transition: 0.18s; }
+  .switch input:checked + .slider { background: var(--accent); border-color: var(--accent); }
+  .switch input:checked + .slider::before { transform: translateX(15px); background: #fff; }
+  .dev-badge { display: inline-block; margin-top: 8px; font-size: 9.5px; font-weight: 600; letter-spacing: 0.5px; color: var(--muted); border: 1px solid var(--border); padding: 2px 7px; border-radius: 999px; }
+  .debug-panel { display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-soft); flex-direction: column; gap: 8px; }
+  .debug-panel.open { display: flex; }
+  .debug-note { font-size: 10.5px; color: var(--muted); line-height: 1.45; margin-top: 10px; }
+  .debug-empty { color: var(--muted); font-size: 12.5px; }
+
+  /* ---------- results ---------- */
+  .results-head { text-align: center; margin-bottom: 8px; }
+  .results-head h2 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.4px; }
+  .results-head .role { color: var(--text-soft); font-size: 14px; }
+  .results-head .sub { color: var(--muted); font-size: 12.5px; margin-top: 6px; letter-spacing: 0.4px; text-transform: uppercase; font-weight: 600; }
+  .score-hero { text-align: center; margin: 22px 0 8px; }
+  .score-ring .val { font-size: 62px; font-weight: 780; letter-spacing: -1.5px; line-height: 1; }
+  .score-ring .val small { font-size: 24px; color: var(--muted); font-weight: 500; }
+  .score-ring .cap { margin-top: 10px; font-size: 16px; font-weight: 600; color: var(--text-soft); }
+  .meta-line { margin-top: 10px; font-size: 13.5px; color: var(--muted); }
+  .meta-line b { color: var(--text-soft); font-weight: 650; }
+  .results-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 24px; }
+  @media (max-width: 900px) { .results-grid { grid-template-columns: 1fr; } }
+  .results-grid .span2 { grid-column: 1 / -1; }
+  .summary-text { font-size: 14px; color: var(--text-soft); line-height: 1.65; margin: 0; }
+  .day-score { display: flex; align-items: center; gap: 14px; padding: 11px 14px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border-soft); margin-bottom: 10px; }
+  .day-score .meta { flex: 1; min-width: 0; }
+  .day-score .t { font-size: 13px; font-weight: 650; }
+  .day-score .s { font-size: 11.5px; color: var(--muted); }
+  .day-score .num { font-size: 19px; font-weight: 750; }
+  .day-score .bar { width: 84px; }
+  .status-chip { font-size: 10px; font-weight: 700; letter-spacing: 0.5px; padding: 2px 8px; border-radius: 999px; }
+  .st-strong { color: var(--green); background: var(--green-soft); }
+  .st-solid { color: var(--accent); background: var(--accent-soft); }
+  .st-needs_improvement { color: var(--amber); background: var(--amber-soft); }
+  .find-item { padding: 11px 14px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border-soft); margin-bottom: 10px; }
+  .find-item b { display: block; font-size: 13px; margin-bottom: 2px; }
+  .find-item p { margin: 0; font-size: 12.5px; color: var(--text-soft); }
+  .find-item.neutral { border-style: dashed; }
+  .hist-note { font-size: 12px; color: var(--muted); background: var(--surface-2); border: 1px dashed var(--border); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 14px; }
+  .hist-item { padding: 11px 14px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px dashed var(--border); margin-bottom: 10px; }
+  .hist-item b { font-size: 13px; color: var(--text-soft); }
+  .hist-item p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+  .hist-tag { display: inline-block; margin-top: 8px; font-size: 10px; font-weight: 600; letter-spacing: 0.4px; color: var(--muted); border: 1px solid var(--border); padding: 3px 8px; border-radius: 999px; }
+  .next-list { counter-reset: next; display: flex; flex-direction: column; gap: 10px; }
+  .next-item { display: flex; gap: 14px; padding: 11px 14px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border-soft); }
+  .next-item .num { counter-increment: next; width: 26px; height: 26px; flex: none; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 11px; display: grid; place-items: center; font-family: var(--mono); }
+  .next-item b { font-size: 13px; display: block; }
+  .next-item p { margin: 2px 0 0; font-size: 12px; color: var(--text-soft); }
+  .coverage-final { display: flex; flex-direction: column; gap: 8px; }
+  .coverage-final .total { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--border-soft); font-size: 13px; color: var(--muted); }
+  .coverage-final .total b { color: var(--text-soft); }
+
+  /* ---------- errors ---------- */
+  .banner {
+    display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--radius-sm);
+    font-size: 13px; margin-bottom: 18px;
+  }
+  .banner.error { background: var(--red-soft); border: 1px solid rgba(185, 28, 28, 0.30); color: #7f1d1d; }
+  .banner.warn { background: var(--amber-soft); border: 1px solid rgba(161, 98, 7, 0.30); color: #78350f; }
+  .banner .spacer { flex: 1; }
+  .empty-state { text-align: center; color: var(--muted); padding: 60px 20px; }
+  .empty-state .big { font-size: 40px; margin-bottom: 10px; }
+  .hidden { display: none !important; }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 900px) {
+    .view { padding: 24px 18px 48px; }
+    .transcript-panel { height: auto; max-height: 62vh; min-height: 400px; }
+  }
+  @media (max-width: 720px) {
+    .brand .sub { display: none; }
+    .step > span:last-child { display: none; }
+    .step-sep { width: 12px; }
+    .topbar { padding: 10px 14px; gap: 10px; }
+    .llm-pill { padding: 4px 9px; font-size: 10.5px; }
+    .nav-arrows { display: none; }
+    .grid { grid-template-columns: 1fr; }
+    .score-hero { margin-top: 16px; }
+  }
+  @media (max-width: 420px) {
+    .toolbar .filter { width: 100%; }
+    .transcript { padding: 18px 16px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ======================= top bar ======================= -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="14" rx="2" /><path d="M7 9h10M7 13h6" />
+        </svg>
+      </div>
+      <div>
+        <h1>AI Interview Agent</h1>
+        <div class="sub">Build the interviewer, not the interview.</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="nav-arrows">
+        <button class="nav-btn" id="backBtn" title="Back (Alt+Left)" aria-label="Back">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button class="nav-btn" id="forwardBtn" title="Forward (Alt+Right)" aria-label="Forward">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+      <nav class="stepper" id="stepper"></nav>
+      <div class="llm-pill" id="llmPill"><span class="dot"></span><span id="llmText">Checking engine…</span></div>
+    </div>
+  </header>
+
+  <!-- ======================= candidates ======================= -->
+  <section class="view" id="view-candidates">
+    <div class="page-head">
+      <h2>Candidates</h2>
+      <p>Personalized technical interviews driven by each candidate's cohort journey.</p>
+    </div>
+    <div class="toolbar">
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="searchInput" type="text" placeholder="Search by name or role…" />
+      </div>
+      <select class="filter" id="roleFilter"><option value="">All roles</option></select>
+      <div class="count"><b id="candCount">0</b> candidates</div>
+    </div>
+    <div id="candBanner"></div>
+    <div class="grid" id="candGrid"></div>
+    <div class="empty-state hidden" id="candEmpty">
+      <div class="big">∅</div>
+      <div>No candidates match your search.</div>
+    </div>
+  </section>
+
+  <!-- ======================= preparation ======================= -->
+  <section class="view" id="view-prep">
+    <div class="page-head">
+      <h2>Interview preparation</h2>
+      <p>A candidate briefing built from the cohort journey. The interview adapts to each answer rather than following a fixed questionnaire.</p>
+    </div>
+    <div class="prep-layout">
+      <div class="panel">
+        <div class="prep-candidate" id="prepHead"></div>
+        <div class="section-title">Candidate briefing</div>
+        <div class="strategy-grid">
+          <div class="strategy-box">
+            <h4>Strengths</h4>
+            <div id="prepStrengths"></div>
+          </div>
+          <div class="strategy-box">
+            <h4>Interview focus</h4>
+            <div id="prepRisks"></div>
+          </div>
+          <div class="strategy-box">
+            <h4>Cohort signals</h4>
+            <div id="prepSignals"></div>
+            <div class="signal-grid" id="prepSignalsStats"></div>
+          </div>
+        </div>
+        <div class="length-note">
+          <b>Expected length:</b> 8–10 questions. The interviewer adapts difficulty and follow-ups to each answer, so coverage unfolds as you respond.
+        </div>
+        <div class="prep-cta">
+          <button class="btn btn-primary btn-block" id="prepStartBtn">Start Interview</button>
+          <div class="sub-hint">Live and adaptive — you'll be asked a mix of conceptual and applied questions.</div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Planned interview coverage <span class="hint">· adapts as the interview unfolds</span></h3>
+        <div class="coverage-preview" id="prepCoverage"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= interview ======================= -->
+  <section class="view" id="view-interview">
+    <div class="interview-head">
+      <div class="interview-head-top">
+        <div class="interview-title">
+          <h2>Technical Interview</h2>
+          <div class="role" id="interviewRole"></div>
+        </div>
+        <span class="live-pill"><span class="dot"></span> Interview in progress</span>
+      </div>
+      <div class="progress-strip">
+        <div class="prog">
+          <div class="lbl"><span>Question</span><b id="qProgLbl">0 / 10</b></div>
+          <div class="bar"><i id="qBar" style="width:0%"></i></div>
+        </div>
+        <div class="prog">
+          <div class="lbl"><span>Days covered</span><b id="dProgLbl">0 / 4</b></div>
+          <div class="bar"><i id="dBar" style="width:0%"></i></div>
+        </div>
+        <div class="min-chip hidden" id="minChip">Minimum coverage reached</div>
+      </div>
+    </div>
+
+    <div class="interview-layout">
+      <!-- transcript -->
+      <div class="transcript-panel">
+        <div class="transcript" id="transcript"></div>
+        <div class="composer" id="composerWrap">
+          <div class="composer-inner">
+            <textarea id="composer" rows="1" placeholder="Explain your reasoning as you would in a real technical interview…"></textarea>
+            <button class="send-btn" id="sendBtn" title="Send" aria-label="Send">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+            </button>
+          </div>
+          <div class="composer-hints">
+            <div><b id="loadingNote" class="loading-note hidden"><span class="spinner"></span> Analyzing your response…</b></div>
+            <div id="composerHint">Enter to send · Shift+Enter for a new line</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- insights sidebar -->
+      <aside class="intel">
+        <div class="intel-title">Interview Insights</div>
+        <div class="intel-box">
+          <h3>Candidate</h3>
+          <div class="intel-cand">
+            <div class="avatar" id="intelAvatar"></div>
+            <div><b id="intelName"></b><span id="intelRole"></span></div>
+          </div>
+          <div class="tier-line">Tier:&nbsp;<b id="intelTier"></b></div>
+        </div>
+
+        <div class="intel-box">
+          <h3>Interview coverage</h3>
+          <div class="cov-list" id="intelCov"></div>
+          <div class="cov-numbers">
+            <div><b id="dMinLbl">0 / 0</b> minimum days</div>
+            <div><b id="qMinLbl">0 / 0</b> minimum questions</div>
+          </div>
+        </div>
+
+        <div class="intel-box">
+          <h3>Latest assessment</h3>
+          <div id="intelEval"></div>
+        </div>
+
+        <div class="intel-box">
+          <h3>Interview focus</h3>
+          <div class="kv" id="intelStrategy"></div>
+        </div>
+
+        <div class="intel-box">
+          <div class="switch-row">
+            <span class="lbl">Developer mode</span>
+            <label class="switch"><input type="checkbox" id="debugToggle" /><span class="slider"></span></label>
+          </div>
+          <span class="dev-badge">Developer-only</span>
+          <div class="debug-panel" id="debugPanel"></div>
+          <div class="debug-note">Structured metadata only. No hidden reasoning is exposed.</div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ======================= results ======================= -->
+  <section class="view" id="view-results">
+    <div class="results-head">
+      <h2>Interview Complete</h2>
+      <div class="role" id="resultsName"></div>
+      <div class="sub">Technical Interview Assessment</div>
+    </div>
+    <div class="score-hero">
+      <div class="score-ring">
+        <div class="val" id="resultsScore"></div>
+        <div class="cap" id="resultsCap"></div>
+      </div>
+      <div class="meta-line" id="resultsMeta"></div>
+    </div>
+    <div class="results-grid">
+      <div class="panel span2">
+        <h3>Overall summary</h3>
+        <p class="summary-text" id="resSummary"></p>
+      </div>
+      <div class="panel">
+        <h3>Score breakdown</h3>
+        <div id="resBreakdown"></div>
+      </div>
+      <div class="panel">
+        <h3>Interview findings · Strengths</h3>
+        <div id="resStrengths"></div>
+      </div>
+      <div class="panel">
+        <h3>Interview findings · Needs improvement</h3>
+        <div id="resGaps"></div>
+      </div>
+      <div class="panel">
+        <h3>Next steps</h3>
+        <div class="next-list" id="resNext"></div>
+      </div>
+      <div class="panel span2">
+        <h3>Interview coverage</h3>
+        <div class="coverage-final" id="resCoverage"></div>
+      </div>
+      <div class="panel span2">
+        <h3>Cohort signals not assessed today</h3>
+        <div class="hist-note">Historical learning signals from the cohort journey. Recorded before this interview — not part of today's interview findings.</div>
+        <div id="resHistorical"></div>
+      </div>
+    </div>
+    <div style="text-align:center; margin-top: 30px;">
+      <button class="btn btn-ghost" id="resultsBackBtn">← Back to candidates</button>
+    </div>
+  </section>
+
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   State
+   ============================================================ */
+const app = {
+  candidates: [],
+  roles: [],
+  search: "",
+  roleFilter: "",
+  selected: null,          // candidate entry from /api/candidates
+  dayTitles: {},           // day number -> title (from missions)
+  sessionId: null,
+  messages: [],            // {role:'assistant'|'candidate', text, followup:boolean}
+  lastState: null,
+  feedback: null,
+  busy: false,
+  llmReady: null,
+  llmModel: "",
+  debugOn: false,
+  view: "candidates",
+};
+
+const STEPS = ["Candidates", "Preparation", "Interview", "Results"];
+const STEPS_VIEWS = ["candidates", "prep", "interview", "results"];
+
+// Hard cap from backend (config.MAX_QUESTIONS); follow-ups count toward it.
+// Minimums come from live API state (coverage.questions_required / days_required).
+const MAX_QUESTIONS = 10;
+
+/* ============================================================
+   Helpers
+   ============================================================ */
+const $ = (id) => document.getElementById(id);
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+function avatarFor(name) {
+  return (name || "?")
+    .split(/\s+/).filter(Boolean)
+    .slice(0, 2).map((p) => p[0]).join("").toUpperCase();
+}
+
+function initialsAvatar(name) {
+  const a = el("div", "avatar");
+  a.textContent = avatarFor(name);
+  return a;
+}
+
+function stripDayPrefix(title) {
+  return String(title || "")
+    .replace(/^Day \d+ \((.*)\)$/, "$1")
+    .replace(/^Day \d+[—\-]\s*/, "")
+    .trim();
+}
+
+function tierClass(tier) { return "tier-" + (tier || ""); }
+
+function splitItem(text) {
+  // "Day 31 (Title): description" -> {head, body}
+  const idx = text.indexOf(": ");
+  if (idx > 0) return { head: text.slice(0, idx), body: text.slice(idx + 2) };
+  const dash = text.indexOf(" - ");
+  if (dash > 0) return { head: text.slice(0, dash), body: text.slice(dash + 3) };
+  return { head: text, body: "" };
+}
+
+function friendlyTitle(raw) {
+  // "Day 31 (Capstone Project & Final Demo)" -> "Day 31 — Capstone Project & Final Demo"
+  return raw.replace(/^Day (\d+) \((.*)\)$/, "Day $1 — $2");
+}
+
+/* ============================================================
+   API
+   ============================================================ */
+async function apiRequest(url, options, timeoutMs = 90000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, Object.assign({ signal: ctrl.signal }, options));
+    if (!res.ok) {
+      let detail = "";
+      try { detail = (await res.json()).detail || ""; } catch (_) {}
+      const err = new Error(detail || `Request failed (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function fmtError(e) {
+  if (e && e.name === "AbortError") return "The interviewer is taking longer than expected. Please retry.";
+  if (e && e.status) {
+    if (e.status === 404) return "This interview session no longer exists. Please start a new one.";
+    if (e.status === 409) return "This interview has already been completed.";
+    if (e.status === 422) return "We couldn't process that request. Please try again.";
+    return "We couldn't reach the interviewer. Please try again.";
+  }
+  return "We couldn't reach the interviewer. Please try again.";
+}
+
+/* ============================================================
+   Navigation
+   ============================================================ */
+function setView(view) {
+  app.view = view;
+  document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+  $("view-" + view).classList.add("active");
+  renderStepper();
+  window.scrollTo(0, 0);
+}
+
+function renderStepper() {
+  const map = { candidates: 0, prep: 1, interview: 2, results: 3 };
+  const active = map[app.view] || 0;
+  const box = $("stepper");
+  box.innerHTML = "";
+  STEPS.forEach((name, i) => {
+    if (i > 0) box.appendChild(el("div", "step-sep"));
+    const s = el("div", "step" + (i === active ? " active" : i < active ? " done" : ""));
+    s.appendChild(el("span", "idx", String(i + 1)));
+    s.appendChild(el("span", null, name));
+    box.appendChild(s);
+  });
+  renderNav();
+}
+
+function renderNav() {
+  $("backBtn").disabled = !canGoBack();
+  $("forwardBtn").disabled = !canGoForward();
+}
+
+function canGoBack() {
+  const i = STEPS_VIEWS.indexOf(app.view);
+  return i > 0;
+}
+
+function canGoForward() {
+  const i = STEPS_VIEWS.indexOf(app.view);
+  if (i < 0 || i >= STEPS_VIEWS.length - 1) return false;
+  const next = STEPS_VIEWS[i + 1];
+  if (next === "prep") return !!app.selected;
+  if (next === "interview") return !!(app.sessionId && app.messages.length);
+  if (next === "results") return !!app.feedback;
+  return true;
+}
+
+function goBack() {
+  const i = STEPS_VIEWS.indexOf(app.view);
+  if (i > 0) setView(STEPS_VIEWS[i - 1]);
+}
+
+function goForward() {
+  const i = STEPS_VIEWS.indexOf(app.view);
+  if (i >= 0 && i < STEPS_VIEWS.length - 1 && canGoForward()) setView(STEPS_VIEWS[i + 1]);
+}
+
+/* ============================================================
+   Boot
+   ============================================================ */
+async function init() {
+  bindEvents();
+  renderStepper();
+  setView("candidates");
+  checkHealth();
+  await loadCandidates();
+}
+
+function bindEvents() {
+  $("searchInput").addEventListener("input", (e) => {
+    app.search = e.target.value.toLowerCase();
+    renderCandidates();
+  });
+  $("roleFilter").addEventListener("change", (e) => {
+    app.roleFilter = e.target.value;
+    renderCandidates();
+  });
+  $("prepStartBtn").addEventListener("click", startInterview);
+  $("composer").addEventListener("input", autoGrow);
+  $("composer").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!$("composer").value.trim()) return;
+      sendMessage();
+    }
+  });
+  $("sendBtn").addEventListener("click", sendMessage);
+  $("debugToggle").addEventListener("change", (e) => {
+    app.debugOn = e.target.checked;
+    renderDebug();
+  });
+  $("resultsBackBtn").addEventListener("click", () => setView("candidates"));
+  $("backBtn").addEventListener("click", goBack);
+  $("forwardBtn").addEventListener("click", goForward);
+  document.addEventListener("keydown", (e) => {
+    if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); goBack(); }
+    if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); goForward(); }
+  });
+}
+
+async function checkHealth() {
+  try {
+    const h = await apiRequest("/health", {}, 6000);
+    app.llmReady = h.llm_ready;
+    app.llmModel = h.model || "";
+    const pill = $("llmPill");
+    pill.classList.add(h.llm_ready ? "on" : "off");
+    $("llmText").textContent = h.llm_ready
+      ? "LLM connected · " + h.model
+      : "Deterministic engine · LLM offline";
+  } catch (e) {
+    const pill = $("llmPill");
+    pill.classList.add("err");
+    $("llmText").textContent = "API unavailable";
+  }
+}
+
+async function loadCandidates() {
+  const banner = $("candBanner");
+  banner.innerHTML = "";
+  try {
+    const body = await apiRequest("/api/candidates", {}, 15000);
+    app.candidates = body.candidates || [];
+    app.roles = [...new Set(app.candidates.map((c) => c.role).filter(Boolean))].sort();
+    const filter = $("roleFilter");
+    filter.innerHTML = '<option value="">All roles</option>';
+    app.roles.forEach((r) => {
+      const o = el("option", null, r);
+      o.value = r;
+      filter.appendChild(o);
+    });
+    renderCandidates();
+  } catch (e) {
+    banner.appendChild(el("div", "banner error", fmtError(e) + " The candidate list couldn't be loaded."));
+    const retry = el("button", "btn btn-danger", "Retry");
+    retry.addEventListener("click", () => loadCandidates());
+    const wrap = el("div", "banner error");
+    wrap.appendChild(el("span", null, "We couldn't load candidates. Please check that the API is running."));
+    wrap.appendChild(el("span", "spacer"));
+    wrap.appendChild(retry);
+    banner.appendChild(wrap);
+  }
+}
+
+/* ============================================================
+   Candidates view
+   ============================================================ */
+function renderCandidates() {
+  const grid = $("candGrid");
+  grid.innerHTML = "";
+  const q = app.search;
+  const filtered = app.candidates.filter((c) => {
+    if (app.roleFilter && c.role !== app.roleFilter) return false;
+    if (!q) return true;
+    return (c.name + " " + c.role).toLowerCase().includes(q);
+  });
+  $("candCount").textContent = filtered.length;
+  $("candEmpty").classList.toggle("hidden", filtered.length > 0);
+
+  filtered.forEach((c) => {
+    const p = c.profile || {};
+    const tier = p.tier || "MID";
+    const card = el("div", "card");
+
+    const head = el("div", "card-head");
+    const left = el("div", "card-id");
+    left.appendChild(initialsAvatar(c.name));
+    const info = el("div");
+    info.appendChild(el("h3", null, c.name));
+    info.appendChild(el("p", "role", c.role));
+    left.appendChild(info);
+    head.appendChild(left);
+    head.appendChild(el("span", "tier-chip " + tierClass(tier), tier));
+    card.appendChild(head);
+
+    // interview focus from the candidate's planned coverage
+    const targets = p.target_days || [];
+    if (targets.length) {
+      const focus = el("div", "focus");
+      focus.appendChild(el("div", "focus-label", "Interview focus"));
+      targets.slice(0, 3).forEach((t) => focus.appendChild(el("div", "focus-item", stripDayPrefix(t.title))));
+      if (targets.length > 3) focus.appendChild(el("div", "focus-more", "+" + (targets.length - 3) + " more areas"));
+      card.appendChild(focus);
+    }
+
+    // cohort learning signals
+    const ls = p.learning_signals || {};
+    const meta = el("div", "meta");
+    if (c.education) meta.appendChild(el("span", "mini-tag", c.education));
+    if (c.years_experience != null) meta.appendChild(el("span", "mini-tag", c.years_experience + " yrs"));
+    if (ls.missions_completed != null) meta.appendChild(el("span", "mini-tag", ls.missions_completed + " missions"));
+    if (ls.missions_first_try != null) meta.appendChild(el("span", "mini-tag", ls.missions_first_try + " first-try"));
+    card.appendChild(meta);
+
+    const actions = el("div", "card-actions");
+    const btn = el("button", "btn btn-primary btn-block", "Start Interview");
+    btn.addEventListener("click", () => selectCandidate(c));
+    actions.appendChild(btn);
+    card.appendChild(actions);
+    grid.appendChild(card);
+  });
+}
+
+function selectCandidate(c) {
+  app.selected = c;
+  app.dayTitles = {};
+  (c.data && c.data.missions || []).forEach((m) => {
+    if (m.day != null && m.title) app.dayTitles[m.day] = m.title;
+  });
+  renderPrep();
+  setView("prep");
+}
+
+/* ============================================================
+   Preparation view
+   ============================================================ */
+function renderPrep() {
+  const c = app.selected;
+  const p = c.profile;
+  const name = c.name;
+
+  const head = $("prepHead");
+  head.innerHTML = "";
+  head.appendChild(initialsAvatar(name));
+  const info = el("div");
+  info.appendChild(el("h2", null, name));
+  info.appendChild(el("div", "role", c.role));
+  head.appendChild(info);
+  head.appendChild(el("span", "tier-chip " + tierClass(p.tier || "MID"), p.tier || "MID"));
+
+  $("prepStrengths").innerHTML = "";
+  const strengths = p.strengths || [];
+  if (strengths.length) {
+    const ul = el("ul");
+    strengths.forEach((s) => ul.appendChild(el("li", null, s)));
+    $("prepStrengths").appendChild(ul);
+  } else {
+    $("prepStrengths").appendChild(el("div", "empty-note", "No first-try passes on record — will open on the capstone."));
+  }
+
+  $("prepRisks").innerHTML = "";
+  const risks = p.risk_areas || [];
+  if (risks.length) {
+    const ul = el("ul");
+    risks.forEach((r) => ul.appendChild(el("li", null, r)));
+    $("prepRisks").appendChild(ul);
+  } else {
+    $("prepRisks").appendChild(el("div", "empty-note", "No high-attempt or failed topics flagged."));
+  }
+
+  $("prepSignals").innerHTML = "";
+  const skipped = p.skipped || [];
+  const ul = el("ul");
+  if (skipped.length) {
+    skipped.forEach((s) => ul.appendChild(el("li", null, "Skipped " + stripDayPrefix(s.title))));
+  }
+  const targets = p.target_days || [];
+  const targetTitles = [...new Set(targets.map((t) => t.title).filter(Boolean))];
+  if (targetTitles.length && skipped.length) {
+    ul.appendChild(el("li", null, "Targeting " + targetTitles.slice(0, 3).map(stripDayPrefix).join(", ") + (targetTitles.length > 3 ? " +" : "")));
+  }
+  if (!skipped.length && !targetTitles.length) {
+    $("prepSignals").appendChild(el("div", "empty-note", "No skipped topics on record."));
+  } else {
+    $("prepSignals").appendChild(ul);
+  }
+
+  // cohort signal stats
+  const stats = $("prepSignalsStats");
+  stats.innerHTML = "";
+  const ls = p.learning_signals || {};
+  [
+    [ls.missions_completed ?? "—", "missions"],
+    [ls.missions_first_try ?? "—", "first-try"],
+    [ls.commit_days ?? "—", "commit days"],
+  ].forEach(([v, l]) => {
+    const box = el("div", "signal-stat");
+    box.appendChild(el("b", null, String(v)));
+    box.appendChild(el("span", null, l));
+    stats.appendChild(box);
+  });
+
+  // planned coverage
+  const cov = $("prepCoverage");
+  cov.innerHTML = "";
+  (targets || []).forEach((t) => {
+    const row = el("div", "cov-row");
+    row.appendChild(el("span", "tick", "→"));
+    row.appendChild(el("span", null, stripDayPrefix(t.title)));
+    row.appendChild(el("span", "n", "Day " + t.day));
+    cov.appendChild(row);
+  });
+  if (!targets.length) cov.appendChild(el("div", "empty-note", "No planned coverage."));
+}
+
+/* ============================================================
+   Interview flow
+   ============================================================ */
+async function startInterview() {
+  const c = app.selected;
+  $("prepStartBtn").disabled = true;
+  $("prepStartBtn").textContent = "Preparing interview…";
+  const banner = $("prepError");
+  if (banner) banner.remove();
+  try {
+    app.sessionId = "ui-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+    app.messages = [];
+    app.feedback = null;
+    app.lastState = null;
+    const resp = await apiRequest("/api/interview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId: app.sessionId, candidate: c.data }),
+    });
+    pushAssistant(resp);
+    enterInterview();
+  } catch (e) {
+    $("prepStartBtn").disabled = false;
+    $("prepStartBtn").textContent = "Start Interview";
+    const wrap = el("div", "banner error", fmtError(e));
+    wrap.id = "prepError";
+    const retry = el("button", "btn btn-danger", "Retry");
+    retry.addEventListener("click", () => startInterview());
+    wrap.appendChild(el("span", "spacer"));
+    wrap.appendChild(retry);
+    $("prepHead").parentNode.insertBefore(wrap, $("prepHead"));
+  }
+}
+
+function enterInterview() {
+  const c = app.selected;
+  $("interviewRole").textContent = c.name + " · " + c.role;
+  $("intelAvatar").textContent = avatarFor(c.name);
+  $("intelName").textContent = c.name;
+  $("intelRole").textContent = c.role;
+  $("intelTier").textContent = (c.profile && c.profile.tier) || "MID";
+  $("intelTier").className = "tier-chip " + tierClass((c.profile && c.profile.tier) || "MID");
+  renderTranscript();
+  renderIntel();
+  renderProgress();
+  setView("interview");
+  setComposerEnabled(true);
+  $("composer").focus();
+}
+
+function pushAssistant(resp) {
+  const isFollowup = resp.state && resp.state.current_question
+    ? resp.state.current_question.type === "FOLLOWUP"
+    : false;
+  app.messages.push({ role: "assistant", text: resp.reply, followup: isFollowup });
+  app.lastState = resp.state;
+  if (resp.feedback) app.feedback = resp.feedback;
+}
+
+function renderTranscript() {
+  const box = $("transcript");
+  box.innerHTML = "";
+  const name = app.selected ? app.selected.name : "";
+  const first = name.split(" ")[0] || "You";
+  let lastAssistantIdx = -1;
+  app.messages.forEach((m, i) => { if (m.role === "assistant") lastAssistantIdx = i; });
+  app.messages.forEach((m, i) => {
+    const row = el("div", "trow " + m.role + (m.role === "assistant" && i === lastAssistantIdx ? " latest" : ""));
+    row.appendChild(el("div", "who", m.role === "assistant" ? "AI" : avatarFor(name).slice(0, 2)));
+    const body = el("div", "body");
+    body.appendChild(el("div", "name", m.role === "assistant" ? "Interviewer" : first));
+    if (m.role === "assistant" && m.followup) {
+      body.appendChild(el("span", "followup-label", "↳ Follow-up on your previous answer"));
+    }
+    body.appendChild(el("div", m.role === "candidate" ? "bubble" : "text", m.text));
+    row.appendChild(body);
+    box.appendChild(row);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+
+function renderProgress() {
+  const st = app.lastState;
+  const cov = st && st.coverage;
+  const qc = cov ? cov.questions_current : 0;
+  const dc = cov ? cov.days_current : 0;
+  const dr = cov ? cov.days_required : 4;
+  $("qProgLbl").textContent = qc + " / " + MAX_QUESTIONS;
+  $("dProgLbl").textContent = dc + " / " + dr;
+  $("qBar").style.width = Math.min(100, (qc / MAX_QUESTIONS) * 100) + "%";
+  $("dBar").style.width = Math.min(100, (dc / dr) * 100) + "%";
+  const minReached = !!(cov && qc >= cov.questions_required && dc >= dr);
+  $("minChip").classList.toggle("hidden", !minReached);
+}
+
+/* ---------- composer ---------- */
+function autoGrow() {
+  const ta = $("composer");
+  ta.style.height = "auto";
+  ta.style.height = Math.min(ta.scrollHeight, 180) + "px";
+}
+
+function setComposerEnabled(enabled) {
+  $("composer").disabled = !enabled;
+  $("sendBtn").disabled = !enabled;
+  $("loadingNote").classList.toggle("hidden", enabled);
+}
+
+async function sendMessage() {
+  if (app.busy) return;
+  const ta = $("composer");
+  const text = ta.value.trim();
+  if (!text) return;
+  app.messages.push({ role: "candidate", text, followup: false });
+  ta.value = "";
+  autoGrow();
+  renderTranscript();
+  app.busy = true;
+  setComposerEnabled(false);
+
+  try {
+    const resp = await apiRequest("/api/interview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId: app.sessionId, message: text }),
+    });
+    pushAssistant(resp);
+    renderTranscript();
+    renderIntel();
+    renderProgress();
+    if (resp.done) {
+      finishInterview(resp);
+      return;
+    }
+  } catch (e) {
+    // error recovery: show friendly inline error + retry
+    const box = $("transcript");
+    const row = el("div", "trow assistant");
+    row.appendChild(el("div", "who", "AI"));
+    const body = el("div", "body");
+    body.appendChild(el("div", "name", "System"));
+    body.appendChild(el("div", "text", fmtError(e)));
+    const actions = el("div", null);
+    actions.style.marginTop = "10px";
+    actions.style.display = "flex";
+    actions.style.gap = "10px";
+    const retry = el("button", "btn", "Retry");
+    retry.addEventListener("click", () => {
+      app.messages.pop(); // remove the system error bubble
+      renderTranscript();
+      app.busy = false;
+      setComposerEnabled(true);
+      ta.value = text;
+      sendMessage();
+    });
+    const restart = el("button", "btn btn-ghost", "Start over");
+    restart.addEventListener("click", () => { app.messages.pop(); setView("candidates"); });
+    actions.appendChild(retry);
+    actions.appendChild(restart);
+    body.appendChild(actions);
+    row.appendChild(body);
+    box.appendChild(row);
+    box.scrollTop = box.scrollHeight;
+  } finally {
+    app.busy = false;
+    setComposerEnabled(true);
+  }
+}
+
+function finishInterview(resp) {
+  app.feedback = resp.feedback;
+  setComposerEnabled(false);
+  $("composerWrap").classList.add("hidden");
+  renderResults();
+}
+
+/* ---------- insights sidebar ---------- */
+function renderIntel() {
+  const st = app.lastState || {};
+  // coverage
+  const covBox = $("intelCov");
+  covBox.innerHTML = "";
+  const covered = new Set((st.days_covered || []));
+  const planned = (app.selected && app.selected.profile && app.selected.profile.target_days || [])
+    .map((t) => t.day);
+  const allDays = [...new Set([...covered, ...planned])].sort((a, b) => a - b);
+  if (allDays.length === 0) {
+    covBox.appendChild(el("div", "cov-item pending", null));
+  }
+  allDays.forEach((d) => {
+    const is = covered.has(d);
+    const row = el("div", "cov-item " + (is ? "covered" : "pending"));
+    row.appendChild(el("span", "mark", is ? "✓" : "○"));
+    row.appendChild(el("span", null, stripDayPrefix(app.dayTitles[d] || "Day " + d)));
+    covBox.appendChild(row);
+  });
+  const cov = st.coverage || {};
+  $("dMinLbl").textContent = (cov.days_current || 0) + " / " + (cov.days_required || 4);
+  $("qMinLbl").textContent = (cov.questions_current || 0) + " / " + (cov.questions_required || 8);
+
+  // latest assessment
+  const ev = $("intelEval");
+  ev.innerHTML = "";
+  if (st.last_eval) {
+    const row = el("div", "eval-row");
+    const scoreEl = el("div", "eval-score");
+    scoreEl.innerHTML = st.last_eval.score + " <small>/ 5</small>";
+    row.appendChild(scoreEl);
+    const right = el("div");
+    right.appendChild(el("div", "eval-note", st.last_eval.understanding || "—"));
+    if (st.last_eval.probe_suggested) {
+      const chip = el("span", "status-chip st-solid", "probe suggested");
+      chip.style.marginTop = "6px";
+      right.appendChild(chip);
+    }
+    row.appendChild(right);
+    ev.appendChild(row);
+  } else {
+    ev.appendChild(el("div", "eval-empty", "Waiting for your first answer…"));
+  }
+
+  // interview focus
+  const strat = $("intelStrategy");
+  strat.innerHTML = "";
+  if (st.current_question) {
+    strat.appendChild(kv("Current focus", stripDayPrefix(st.current_question.title || "Day " + st.current_question.day)));
+    strat.appendChild(kv("Question type", st.current_question.type));
+    strat.appendChild(kv("Difficulty", st.current_question.difficulty));
+  } else {
+    strat.appendChild(el("div", "eval-empty", "No active question."));
+  }
+  renderDebug();
+}
+
+function kv(k, v) {
+  const row = el("div", null);
+  row.appendChild(el("div", "k", k));
+  row.appendChild(el("div", "v", v));
+  return row;
+}
+
+function renderDebug() {
+  const panel = $("debugPanel");
+  panel.innerHTML = "";
+  const st = app.lastState;
+  if (!app.debugOn || !st) {
+    panel.classList.remove("open");
+    return;
+  }
+  panel.classList.add("open");
+  if (st.current_question) {
+    const q = st.current_question;
+    panel.appendChild(kv("Curriculum", "Day " + q.day + " — " + stripDayPrefix(q.title || "")));
+    panel.appendChild(kv("Question type", q.type));
+    panel.appendChild(kv("Difficulty", q.difficulty));
+    panel.appendChild(kv("Why this question?", q.reason || "—"));
+  } else {
+    panel.appendChild(el("div", "debug-empty", "No active question."));
+  }
+  const cov = st.coverage || {};
+  panel.appendChild(kv("Coverage", (cov.questions_current || 0) + " / " + MAX_QUESTIONS + " questions · " + (cov.days_current || 0) + " / " + (cov.days_required || 4) + " days"));
+  if (st.last_eval) {
+    panel.appendChild(kv("Last evaluation", st.last_eval.score + "/5 — " + (st.last_eval.understanding || "—")));
+  } else {
+    panel.appendChild(kv("Last evaluation", "Not yet evaluated"));
+  }
+}
+
+/* ============================================================
+   Results view
+   ============================================================ */
+function renderResults() {
+  const fb = app.feedback;
+  const c = app.selected;
+  const d = fb && fb.details;
+
+  $("resultsName").textContent = c.name + " · " + c.role;
+
+  const overall = d ? d.overall_score : 0;
+  $("resultsScore").innerHTML = overall.toFixed(1) + " <small>/ 5.0</small>";
+  const cap =
+    overall >= 3.7 ? "Strong overall performance"
+    : overall >= 2.8 ? "Solid overall performance"
+    : "Developing overall performance";
+  $("resultsCap").textContent = cap;
+  $("resultsScore").style.color = overall >= 3.7 ? "var(--green)" : overall >= 2.8 ? "var(--accent)" : "var(--amber)";
+  $("resultsMeta").innerHTML =
+    "<b>" + (d ? d.coverage.questions : 0) + "</b> questions · " +
+    "<b>" + (d ? d.coverage.days : 0) + "</b> curriculum days · " +
+    "<b>" + overall.toFixed(1) + "</b> average";
+
+  $("resSummary").textContent = fb && fb.summary ? fb.summary : "No summary available.";
+
+  renderBreakdown(d);
+  renderStrengths(fb);
+  renderGaps(fb);
+  renderHistorical(d);
+  renderNext(fb);
+  renderResultsCoverage(d);
+
+  setView("results");
+}
+
+function renderBreakdown(d) {
+  const box = $("resBreakdown");
+  box.innerHTML = "";
+  const days = d && d.assessed_days || [];
+  if (!days.length) { box.appendChild(el("div", "empty-note", "No curriculum areas were assessed.")); return; }
+  days.forEach((r) => {
+    const row = el("div", "day-score");
+    const meta = el("div", "meta");
+    meta.appendChild(el("div", "t", "Day " + r.day + " — " + stripDayPrefix(r.title)));
+    meta.appendChild(el("div", "s", statusText(r)));
+    const right = el("div", null);
+    right.style.display = "flex";
+    right.style.flexDirection = "column";
+    right.style.gap = "6px";
+    right.style.alignItems = "flex-end";
+    right.appendChild(el("div", "num", r.score.toFixed(1)));
+    const bar = el("div", "bar");
+    const fill = el("i");
+    fill.style.width = Math.min(100, (r.score / 5) * 100) + "%";
+    fill.style.background = statusColor(r.status);
+    bar.appendChild(fill);
+    bar.style.width = "84px";
+    right.appendChild(bar);
+    row.appendChild(meta);
+    row.appendChild(right);
+    box.appendChild(row);
+  });
+}
+
+function statusText(r) {
+  return r.status === "strong" ? "Strong understanding"
+    : r.status === "solid" ? "Solid understanding"
+    : "Needs improvement";
+}
+
+function statusColor(status) {
+  return status === "strong" ? "var(--green)"
+    : status === "solid" ? "var(--accent)"
+    : "var(--amber)";
+}
+
+function renderStrengths(fb) {
+  const box = $("resStrengths");
+  box.innerHTML = "";
+  const items = fb && fb.strengths || [];
+  if (!items.length) { box.appendChild(el("div", "empty-note", "No strengths recorded.")); return; }
+  items.forEach((s) => {
+    const { head, body } = splitItem(s);
+    const item = el("div", "find-item");
+    item.appendChild(el("b", null, friendlyTitle(head)));
+    item.appendChild(el("p", null, body));
+    box.appendChild(item);
+  });
+}
+
+function renderGaps(fb) {
+  const box = $("resGaps");
+  box.innerHTML = "";
+  const items = fb && fb.gaps || [];
+  if (!items.length) { box.appendChild(el("div", "empty-note", "No gaps recorded.")); return; }
+  items.forEach((g) => {
+    const { head, body } = splitItem(g);
+    const neutral = /no critical gaps observed/i.test(g);
+    const item = el("div", "find-item" + (neutral ? " neutral" : ""));
+    if (neutral) {
+      item.appendChild(el("p", null, g));
+    } else {
+      item.appendChild(el("b", null, friendlyTitle(head)));
+      item.appendChild(el("p", null, body));
+    }
+    box.appendChild(item);
+  });
+}
+
+function renderHistorical(d) {
+  const box = $("resHistorical");
+  box.innerHTML = "";
+  const list = d && d.historical_signals_not_assessed || [];
+  if (!list.length) { box.appendChild(el("div", "empty-note", "No outstanding cohort signals.")); return; }
+  list.forEach((h) => {
+    const m = (app.selected.data.missions || []).find((x) => x.day === h.day);
+    const detail = m
+      ? (m.skipped ? "Not assessed."
+        : m.passed ? "Passed after " + (h.attempts || 1) + " attempts."
+        : "Not passed after " + (h.attempts || 0) + " attempts.")
+      : "Not assessed.";
+    const item = el("div", "hist-item");
+    item.appendChild(el("b", null, "Day " + h.day + " — " + stripDayPrefix(h.title)));
+    item.appendChild(el("p", null, detail));
+    item.appendChild(el("span", "hist-tag", "Historical · not assessed today"));
+    box.appendChild(item);
+  });
+}
+
+function renderNext(fb) {
+  const box = $("resNext");
+  box.innerHTML = "";
+  const items = fb && fb.next || [];
+  if (!items.length) { box.appendChild(el("div", "empty-note", "No recommendations.")); return; }
+  items.forEach((n) => {
+    const { head, body } = splitItem(n);
+    const item = el("div", "next-item");
+    item.appendChild(el("div", "num", "0"));
+    const info = el("div");
+    info.appendChild(el("b", null, friendlyTitle(head)));
+    if (body) info.appendChild(el("p", null, body));
+    item.appendChild(info);
+    box.appendChild(item);
+  });
+  box.querySelectorAll(".num").forEach((n, i) => (n.textContent = String(i + 1).padStart(2, "0")));
+}
+
+function renderResultsCoverage(d) {
+  const box = $("resCoverage");
+  box.innerHTML = "";
+  const days = (d && d.assessed_days || []).slice().sort((a, b) => a.day - b.day);
+  if (!days.length) { box.appendChild(el("div", "empty-note", "No coverage recorded.")); return; }
+  days.forEach((r) => {
+    const row = el("div", "cov-item covered");
+    row.appendChild(el("span", "mark", "✓"));
+    row.appendChild(el("span", null, "Day " + r.day + " — " + stripDayPrefix(r.title)));
+    box.appendChild(row);
+  });
+  const total = el("div", "total");
+  total.innerHTML = "<b>" + (d ? d.coverage.questions : 0) + "</b> questions asked · <b>" + (d ? d.coverage.days : 0) + "</b> curriculum days covered";
+  box.appendChild(total);
+}
+
+/* ============================================================
+   Go
+   ============================================================ */
+init();
+</script>
+</body>
+</html>
