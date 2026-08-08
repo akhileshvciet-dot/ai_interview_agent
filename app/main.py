@@ -9,7 +9,7 @@ Contract verified against technical-spec.md:
 import os
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 
 from .config import LLM_PROVIDER, LLM_MODEL
@@ -55,6 +55,12 @@ def health() -> dict:
     return {"status": "ok", "llm": LLM_PROVIDER, "model": LLM_MODEL, "llm_ready": llm.enabled}
 
 
+@app.get("/api/health")
+def health_api_alias() -> dict:
+    """Netlify rewrites /health through the function's /api prefix - mirror it."""
+    return health()
+
+
 @app.get("/api/candidates")
 def list_candidates() -> dict:
     items = []
@@ -94,8 +100,16 @@ def list_candidates() -> dict:
 
 
 @app.get("/", include_in_schema=False)
-def demo_ui() -> FileResponse:
-    return FileResponse(os.path.join(_STATIC, "index.html"))
+def demo_ui():
+    path = os.path.join(_STATIC, "index.html")
+    if os.path.exists(path):
+        return FileResponse(path)
+    # On Netlify the UI ships as a static site (publish = "static"); the bundle
+    # has no index.html, so fall back gracefully when the function is hit directly.
+    return JSONResponse(
+        status_code=404,
+        content={"detail": "The demo UI is published as the static site root - open the site URL."},
+    )
 
 
 @app.post("/api/interview", response_model=InterviewResponse)

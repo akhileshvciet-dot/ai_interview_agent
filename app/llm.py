@@ -58,8 +58,16 @@ class LLMClient:
         import urllib.request
 
         url = config.LLM_BASE_URL.rstrip("/") + "/models"
+        request = urllib.request.Request(
+            url,
+            headers={
+                "Authorization": f"Bearer {config.LLM_API_KEY}",
+                # Groq (and others) block urllib's default "Python-urllib" UA.
+                "User-Agent": "abtalks-interview-agent/1.0",
+            },
+        )
         try:
-            with urllib.request.urlopen(url, timeout=2.5) as resp:  # noqa: S310
+            with urllib.request.urlopen(request, timeout=2.5) as resp:  # noqa: S310
                 return resp.status == 200
         except Exception:
             return False

@@ -2,7 +2,15 @@
 
 Python = governance. All hard requirements (question counts, day coverage,
 follow-up caps) are enforced here and in planner.py - never by the LLM.
+
+Sessions are kept in-memory by default (the Render/long-lived-container model).
+On serverless runtimes (Netlify) an optional file-backed store keeps the
+interview state within a warm function instance.
 """
+
+import os
+import re
+import tempfile
 
 from fastapi import HTTPException
 
@@ -34,20 +42,40 @@ def _difficulty_label(level: int) -> str:
     return _DIFFICULTY_LABELS.get(level, "INTERMEDIATE")
 
 
+def _default_store_dir() -> str | None:
+    """Best-effort session persistence for serverless runtimes.
+
+    Locally (and on Render) the store stays purely in-memory - the exact
+    historical behavior. On AWS Lambda / Netlify functions it falls back to the
+    ephemeral /tmp filesystem so interview turns survive function warm-instance
+    recycling within a container's lifetime.
+    """
+    configured = os.getenv("SESSION_STORE_DIR")
+    if configured:
+        return configured
+    if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+        return os.path.join(tempfile.gettempdir(), "abtalks_sessions")
+    return None
+
+
 class SessionManager:
-    def __init__(self, curriculum: Curriculum, llm: LLMClient):
+    def __init__(self, curriculum: Curriculum, llm: LLMClient, store_dir: str | None = None):
         self.curriculum = curriculum
         self.llm = llm
         self.interviewer = Interviewer(llm, curriculum)
         self.evaluator = Evaluator(llm, curriculum)
         self.feedback = FeedbackSynthesizer(llm, curriculum)
+        self.store_dir = store_dir if store_dir is not None else _default_store_dir()
         self.sessions: dict[str, Session] = {}
+        if self.store_dir:
+            os.makedirs(self.store_dir, exist_ok=True)
 
     # -- lifecycle ---------------------------------------------------------
     def start(self, req: StartRequest) -> InterviewResponse:
         profile = build_profile(req.candidate, self.curriculum)
         session = Session(session_id=req.sessionId, candidate=req.candidate, profile=profile)
         self.sessions[req.sessionId] = session
+        self._save(session)
 
         step = planner.next_step(session)
         question = planner.pick_question(session, step, self.curriculum) if step else None
@@ -62,7 +90,7 @@ class SessionManager:
         return self._respond(session, reply)
 
     def turn(self, req: TurnRequest) -> InterviewResponse:
-        session = self.sessions.get(req.sessionId)
+        session = self._get(req.sessionId)
         if session is None:
             raise HTTPException(status_code=404, detail="Unknown sessionId")
         if session.done:
@@ -77,9 +105,11 @@ class SessionManager:
         self._record(session, "candidate", msg, meta={"type": "answer"})
 
         if self._is_end(msg) or session.phase == "WRAPUP":
-            return self._finalize(session)
-
-        return self._handle_answer(session, msg)
+            resp = self._finalize(session)
+        else:
+            resp = self._handle_answer(session, msg)
+        self._save(session)
+        return resp
 
     # -- per-turn core -------------------------------------------------------
     def _handle_answer(self, session: Session, msg: str) -> InterviewResponse:
@@ -256,6 +286,41 @@ class SessionManager:
         )
 
     # -- helpers ----------------------------------------------------------------
+    @staticmethod
+    def _session_file(store_dir: str, session_id: str) -> str:
+        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", session_id)
+        return os.path.join(store_dir, f"{safe}.json")
+
+    def _save(self, session: Session) -> None:
+        """Persist a session to the store (best-effort - never breaks the flow)."""
+        if not self.store_dir:
+            return
+        try:
+            with open(
+                self._session_file(self.store_dir, session.session_id), "w", encoding="utf-8"
+            ) as f:
+                f.write(session.model_dump_json())
+        except Exception:
+            pass
+
+    def _load(self, session_id: str) -> Session | None:
+        if not self.store_dir:
+            return None
+        try:
+            with open(self._session_file(self.store_dir, session_id), encoding="utf-8") as f:
+                return Session.model_validate_json(f.read())
+        except Exception:
+            return None
+
+    def _get(self, session_id: str) -> Session | None:
+        """Session from memory, falling back to the store (cold-instance recovery)."""
+        session = self.sessions.get(session_id)
+        if session is None:
+            session = self._load(session_id)
+            if session is not None:
+                self.sessions[session_id] = session
+        return session
+
     def _record(self, session: Session, role: str, content: str, meta: dict | None = None) -> None:
         session.transcript.append(Turn(role=role, content=content, meta=meta or {}))
 

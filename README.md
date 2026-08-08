@@ -83,6 +83,35 @@ curl -X POST http://localhost:8000/api/interview -H "Content-Type: application/j
   -d '{"sessionId":"abc-123","message":"..."}'    # turn
 ```
 
+## Deploy on Netlify (serverless)
+
+The repo ships a Netlify-ready layout:
+
+- `netlify.toml` — build/publish config plus `/api/*` and `/health` redirects
+  into a single FastAPI function (pins Python 3.13, see `.python-version`).
+- `netlify/functions/api.py` — Mangum adapter + an ASGI middleware that maps
+  Netlify's `/.netlify/functions/api/...` mount onto FastAPI's routes.
+- `netlify/functions/requirements.txt` — function deps (adds `mangum`).
+- `scripts/prepare_netlify.py` — the build command; copies `app/` and `data/`
+  into `netlify/functions/` so `zip-it-and-ship-it` bundles them with the function.
+
+Deploy steps:
+
+1. Push this repo to GitHub and connect it in the Netlify dashboard
+   (build command, publish directory, and functions are all read from
+   `netlify.toml`).
+2. That's it. The function runs in **deterministic mode** (`LLM_PROVIDER=off`
+   is enforced by the handler), so no API keys are required. To enable a hosted
+   LLM later, set `LLM_PROVIDER`/`LLM_BASE_URL`/`LLM_MODEL`/`LLM_API_KEY` in the
+   Netlify dashboard environment variables.
+3. Verify locally first: `python scripts/prepare_netlify.py`, then
+   `netlify dev` (or `netlify functions:serve`), or run
+   `python scripts/verify_netlify.py`.
+
+Note: Netlify functions are serverless. The interview state is kept in-memory
+and mirrored to `/tmp` (best-effort persistence) per warm instance; the demo
+UI is designed to restart an interview if a cold start ever resets a session.
+
 ## Project layout
 
 ```
