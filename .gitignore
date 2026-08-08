@@ -3,3 +3,7 @@ __pycache__/
 *.pyc
 .env
 .pytest_cache/
+
+# Netlify function pycache only — app/ and data/ are committed intentionally
+netlify/functions/__pycache__/
+netlify/functions/app/__pycache__/
